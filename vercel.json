@@ -1,0 +1,8 @@
+{
+  "outputDirectory": "public",
+  "functions": {
+    "api/app.js": { "maxDuration": 300, "includeFiles": "lib/**" },
+    "api/cron-311.js": { "maxDuration": 300, "includeFiles": "lib/**" }
+  },
+  "crons": [{ "path": "/api/cron-311", "schedule": "0 11 * * *" }]
+}

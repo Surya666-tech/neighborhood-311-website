@@ -1,0 +1,16 @@
+{
+  "name": "neighborhood-311-follow-through",
+  "private": true,
+  "description": "Website for the Neighborhood 311 Follow-Through intake agent: resident reports, coordinator inbox and dashboard",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "sync": "node scripts/sync.js",
+    "dev": "node dev/server.js",
+    "test": "node dev/test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.117.3",
+    "@vercel/functions": "3.11.1",
+    "sharp": "0.35.5"
+  }
+}

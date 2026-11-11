@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Neighborhood 311</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <h1>Neighborhood 311</h1>
+    <p>Tell us about a pothole, a broken streetlight, graffiti or another street problem in Boston. A volunteer coordinator checks every report and sends it to the city's 311 service.</p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabRes" aria-selected="true" type="button">Resident<span class="count" id="resCount" hidden></span></button>
+    <button role="tab" id="tabCoord" aria-selected="false" type="button">Coordinator<span class="count" id="alertCount" hidden></span></button>
+    <button role="tab" id="tabDash" aria-selected="false" type="button">Dashboard</button>
+  </div>
+
+  <div class="note-box" id="modeNote" hidden></div>
+
+  <!-- Resident -->
+  <section id="resident">
+    <div class="emergency-banner" data-i18n="foot">If anyone is in danger right now, call 911. We cover the City of Boston.</div>
+    <div class="card res">
+      <div class="lang-row"><h2 data-i18n="title">Report a problem</h2><label class="lang-pick"><span data-i18n="lang">Language</span> <select id="lang"></select></label></div>
+      <label class="field" for="msg" data-i18n="problem">What's the problem?</label>
+      <textarea id="msg" placeholder="e.g. Big pothole in front of 1500 Dorchester Ave, it's been there two weeks."></textarea>
+      <label class="field" for="where"><span data-i18n="where">Where is it?</span> <span class="muted" data-i18n="whereNote">(optional if it's in your message)</span></label>
+      <input type="text" id="where" placeholder="e.g. 1500 Dorchester Ave, Centre St and South St, or outside Ruggles station">
+      <label class="field" for="contact"><span data-i18n="contactLabel">Your name and phone or email</span> <span class="muted" data-i18n="contactNote">(optional, only if you'd like a reply)</span></label>
+      <input type="text" id="contact" placeholder="e.g. Maria, 617-555-0100">
+      <details class="entry" id="entry" hidden>
+        <summary>Entering a report for a resident? (coordinator)</summary>
+        <div class="entry-row">
+          <label class="field">Came in by <select id="channel"><option>Text message</option><option>WhatsApp</option><option>Phone call</option><option>Email</option><option>Group chat</option><option>In person</option><option>Intake form</option></select></label>
+          <label class="field">Received <input type="datetime-local" id="receivedAt"></label>
+        </div>
+      </details>
+      <div class="actions">
+        <button class="btn teal" id="takePhoto" type="button">Take photo</button>
+        <button class="btn teal" id="uploadPhoto" type="button">Upload photo</button>
+        <button class="btn small ghost" id="removePhoto" type="button" hidden>Remove photo</button>
+        <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+        <input type="file" id="upload" accept="image/jpeg,image/png,image/webp" hidden>
+      </div>
+      <div class="preview" id="preview"></div>
+      <div class="actions">
+        <button class="btn primary" id="send" type="button">Send report</button>
+        <span id="sendStatus" class="muted"></span>
+      </div>
+      <div class="done" id="thanks" hidden></div>
+    </div>
+    <div class="card" id="mineCard" hidden>
+      <h2 data-i18n="mine">Your reports</h2>
+      <p class="muted" data-i18n="mineNote">Reports sent from this device. Messages from the coordinator appear here.</p>
+      <div id="mine"></div>
+    </div>
+  </section>
+
+  <!-- Sign-in, for the coordinator and dashboard tabs -->
+  <section id="signin" hidden>
+    <div class="card">
+      <h2>Coordinator sign-in</h2>
+      <p class="muted">Only the group's coordinators can see reports. Enter your email and we'll send you a sign-in link.</p>
+      <label class="field" for="email">Email</label>
+      <input type="text" id="email" autocomplete="email" inputmode="email" placeholder="you@example.org">
+      <div class="actions">
+        <button class="btn primary" id="sendLink" type="button">Email me a sign-in link</button>
+        <button class="btn small" id="devLogin" type="button" hidden>Sign in (local test)</button>
+        <span class="muted" id="signinStatus"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Coordinator -->
+  <section id="coordinator" hidden>
+    <div class="stats" id="stats"></div>
+    <div class="card score">
+      <div><span class="big" id="scoreNum">0 of 0</span> <span class="muted">marked right</span></div>
+      <div class="bar empty" id="bar"><span id="barFill"></span></div>
+      <div class="muted" id="scorePct">Nothing marked yet</div>
+    </div>
+    <div class="toolbar">
+      <span class="grow muted" id="showing"></span>
+      <span class="muted" id="cityAge"></span>
+      <button class="btn small ghost" id="refreshCity" type="button">Refresh city 311 data</button>
+      <button class="btn small" id="exportCsv" type="button" hidden>Download Excel</button>
+      <button class="btn small ghost" id="signOut" type="button">Sign out</button>
+    </div>
+    <div id="inbox"></div>
+    <p id="emptyInbox" class="muted">No reports yet.</p>
+  </section>
+
+  <!-- Dashboard -->
+  <section id="dashboard" hidden>
+    <div class="card dash-filters">
+      <div class="filter-row">
+        <label>From <input type="date" id="fFrom"></label>
+        <label>To <input type="date" id="fTo"></label>
+        <select id="fStatus" aria-label="Status"></select>
+        <select id="fService" aria-label="Emergency service"></select>
+        <select id="fType" aria-label="Request type"></select>
+        <select id="fNbhd" aria-label="Neighborhood"></select>
+        <select id="fLang" aria-label="Language"></select>
+        <select id="fProgress" aria-label="Progress"></select>
+        <select id="fMarked" aria-label="Agent right?"></select>
+        <input type="search" id="fSearch" placeholder="Search reports" aria-label="Search">
+      </div>
+      <div class="toolbar" style="margin:10px 0 0">
+        <span class="grow muted" id="dashShowing"></span>
+        <button class="btn small ghost" id="dashReset" type="button">Clear filters</button>
+        <button class="btn small primary" id="dashExport" type="button">Download Excel (filtered)</button>
+      </div>
+    </div>
+    <p id="dashEmpty" class="muted">No finished reports yet.</p>
+    <div id="dashBody" hidden>
+      <div class="kpis" id="dashKpis"></div>
+      <div class="dash-grid">
+        <div class="card"><h3>Cases by status</h3><div id="dashStatusBar"></div></div>
+        <div class="card"><h3>Share of cases by status</h3><div class="pie-wrap"><canvas id="chPie" aria-label="Pie chart of cases by status"></canvas></div><div id="pieLegend" class="comp-legend"></div></div>
+        <div class="card"><h3>Agent accuracy (of the reports you marked)</h3><div id="dashMarkBar"></div></div>
+        <div class="card"><h3>Emergencies by service</h3><div id="chService" class="bars"></div></div>
+        <div class="card wide"><h3>Cases per day, by status</h3><div class="chart-wrap" style="height:240px"><canvas id="chTime"></canvas></div></div>
+        <div class="card"><h3>Cases by request type <span class="muted" style="font-weight:400">(not counting emergencies)</span></h3><div id="chType" class="bars"></div></div>
+        <div class="card"><h3>Cases by neighborhood</h3><div id="chNbhd" class="bars"></div></div>
+        <div class="card"><h3>Cases by language</h3><div id="chLang" class="bars"></div></div>
+      </div>
+      <div class="card">
+        <h3>All cases <span class="muted" style="font-weight:400">(click a column to sort, a row to open the report)</span></h3>
+        <div class="table-wrap"><table class="case-table" id="dashTable"></table></div>
+        <p class="muted" id="dashTableNote"></p>
+      </div>
+    </div>
+  </section>
+
+  <p class="muted foot">Nothing is sent to the city or to 911 automatically: a volunteer coordinator reviews every report. Photos are cropped and faces, license plates and names are blurred automatically before anyone sees them. Locations are checked against the City of Boston's address list, and repeats against the city's open 311 cases (data.boston.gov).</p>
+</main>
+<script src="i18n.js"></script>
+<script src="dashboard.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
